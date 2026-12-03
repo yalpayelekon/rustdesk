@@ -1,6 +1,7 @@
 // https://learn.microsoft.com/en-us/windows/win32/services/installing-a-service
 
 #include "pch.h"
+#include "Common.h"
 
 #include <iostream>
 #include <Windows.h>
