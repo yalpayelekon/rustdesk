@@ -214,6 +214,16 @@ List<Widget> ServerConfigImportExportWidgets(
 }
 
 List<(String, String)> otherDefaultSettings() {
+  if (isWindows) {
+    return [
+      ('View Mode', kOptionViewOnly),
+      ('Show remote cursor', kOptionShowRemoteCursor),
+      ('Show quality monitor', kOptionShowQualityMonitor),
+      ('Enable file copy and paste', kOptionEnableFileCopyPaste),
+      ('Disable clipboard', kOptionDisableClipboard),
+      ('Lock after session end', kOptionLockAfterSessionEnd),
+    ];
+  }
   List<(String, String)> v = [
     ('View Mode', kOptionViewOnly),
     if ((isDesktop || isWebDesktop))

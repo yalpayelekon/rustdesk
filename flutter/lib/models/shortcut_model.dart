@@ -345,7 +345,7 @@ void registerSessionShortcutActions(
   // Toggle Recording in settings and the press would have no handler.
   // `recordingModel.toggle()` itself short-circuits on iOS and on sessions
   // without recording permission.
-  if (isDesktop) {
+  if (isDesktop && !isWindows) {
     ffi.shortcutModel.register(kShortcutActionToggleRecording, () {
       ffi.recordingModel.toggle();
     });
@@ -619,34 +619,36 @@ void registerSessionShortcutActions(
   // (rather than `.value.isEmpty`) means pressing the mode-1 shortcut while
   // mode 2 is on correctly turns mode 1 ON, instead of misreading the
   // "any-mode-active" state as "this-mode-active" and toggling OFF.
-  ffi.shortcutModel.register(kShortcutActionPrivacyMode1, () {
-    if (ffi.ffiModel.pi
-            .platformAdditions[kPlatformAdditionsSupportedPrivacyModeImpl] ==
-        null) {
-      // Older peers use the legacy option instead of a named implementation.
-      if (!checkPrivacyModeAllowed(kPrivacyModeImplMag)) return;
-      bind.sessionToggleOption(sessionId: sessionId, value: 'privacy-mode');
-      return;
-    }
-    final implKey = findPrivacyImpl('privacy_mode_impl_mag_tip');
-    if (implKey == null) return;
-    if (!checkPrivacyModeAllowed(implKey)) return;
-    bind.sessionTogglePrivacyMode(
-      sessionId: sessionId,
-      implKey: implKey,
-      on: PrivacyModeState.find(ffi.id).value != implKey,
-    );
-  });
-  ffi.shortcutModel.register(kShortcutActionPrivacyMode2, () {
-    final implKey = findPrivacyImpl('privacy_mode_impl_virtual_display_tip');
-    if (implKey == null) return;
-    if (!checkPrivacyModeAllowed(implKey)) return;
-    bind.sessionTogglePrivacyMode(
-      sessionId: sessionId,
-      implKey: implKey,
-      on: PrivacyModeState.find(ffi.id).value != implKey,
-    );
-  });
+  if (!isWindows) {
+    ffi.shortcutModel.register(kShortcutActionPrivacyMode1, () {
+      if (ffi.ffiModel.pi
+              .platformAdditions[kPlatformAdditionsSupportedPrivacyModeImpl] ==
+          null) {
+        // Older peers use the legacy option instead of a named implementation.
+        if (!checkPrivacyModeAllowed(kPrivacyModeImplMag)) return;
+        bind.sessionToggleOption(sessionId: sessionId, value: 'privacy-mode');
+        return;
+      }
+      final implKey = findPrivacyImpl('privacy_mode_impl_mag_tip');
+      if (implKey == null) return;
+      if (!checkPrivacyModeAllowed(implKey)) return;
+      bind.sessionTogglePrivacyMode(
+        sessionId: sessionId,
+        implKey: implKey,
+        on: PrivacyModeState.find(ffi.id).value != implKey,
+      );
+    });
+    ffi.shortcutModel.register(kShortcutActionPrivacyMode2, () {
+      final implKey = findPrivacyImpl('privacy_mode_impl_virtual_display_tip');
+      if (implKey == null) return;
+      if (!checkPrivacyModeAllowed(implKey)) return;
+      bind.sessionTogglePrivacyMode(
+        sessionId: sessionId,
+        implKey: implKey,
+        on: PrivacyModeState.find(ffi.id).value != implKey,
+      );
+    });
+  }
 
   // View Only — desktop toolbar exposes this inline in `_KeyboardMenu.viewMode`
   // (mobile is in toolbarDisplayToggle and goes through helper auto-register).

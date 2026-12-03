@@ -599,21 +599,24 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
           child: Text(translate('Transfer file')),
           onPressed: () => connectWithToken(isFileTransfer: true)),
     );
-    if (bind.mainGetBuildinOption(key: kOptionHideToolbarViewCamera) != 'Y') {
+    if (!isWindows &&
+        bind.mainGetBuildinOption(key: kOptionHideToolbarViewCamera) != 'Y') {
       v.add(
         TTextMenu(
             child: Text(translate('View camera')),
             onPressed: () => connectWithToken(isViewCamera: true)),
       );
     }
-    if (bind.mainGetBuildinOption(key: kOptionHideToolbarTerminal) != 'Y') {
+    if (!isWindows &&
+        bind.mainGetBuildinOption(key: kOptionHideToolbarTerminal) != 'Y') {
       v.add(
         TTextMenu(
             child: Text('${translate('Terminal')} (beta)'),
             onPressed: () => connectWithToken(isTerminal: true)),
       );
     }
-    if (bind.mainGetBuildinOption(key: kOptionHideToolbarTcpTunneling) != 'Y') {
+    if (!isWindows &&
+        bind.mainGetBuildinOption(key: kOptionHideToolbarTcpTunneling) != 'Y') {
       v.add(
         TTextMenu(
             child: Text(translate('TCP tunneling')),
@@ -622,7 +625,7 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
     }
   }
   // note
-  if (isDefaultConn && !bind.isDisableAccount()) {
+  if (isDefaultConn && !isWindows && !bind.isDisableAccount()) {
     v.add(
       TTextMenu(
           child: Text(translate('Note')),
@@ -684,7 +687,8 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
     );
   }
   // blockUserInput
-  if (isDefaultConn &&
+  if (!isWindows &&
+      isDefaultConn &&
       ffi.ffiModel.keyboard &&
       ffi.ffiModel.permissions['block_input'] != false &&
       pi.platform == kPeerPlatformWindows) // privacy-mode != true ??
