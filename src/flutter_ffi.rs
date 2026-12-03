@@ -1184,7 +1184,17 @@ pub fn main_get_lan_peers() -> String {
 pub fn main_get_connect_status() -> String {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        serde_json::to_string(&get_connect_status()).unwrap_or("".to_string())
+        let mut value = serde_json::to_value(&get_connect_status()).unwrap_or_default();
+        #[cfg(target_os = "windows")]
+        if let Some(obj) = value.as_object_mut() {
+            let service_running =
+                crate::platform::windows::is_service_running(&crate::get_app_name());
+            obj.insert(
+                "service_running".to_owned(),
+                serde_json::Value::Bool(service_running),
+            );
+        }
+        serde_json::to_string(&value).unwrap_or("".to_string())
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {

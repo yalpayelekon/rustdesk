@@ -496,31 +496,37 @@ class _GeneralState extends State<_General> {
     if (bind.isOutgoingOnly()) {
       return const Offstage();
     }
-    return Obx(() {
-      final isInstalledDaemon =
-          !isWindows || bind.mainIsInstalledDaemon(prompt: false);
-      final isStopped = serviceStop.value;
-      final isHealthy = isInstalledDaemon && !isStopped;
-      final statusLabel = !isInstalledDaemon
-          ? 'Service is not running'
-          : (isStopped ? 'Stopped' : 'Running');
-      return _Card(title: 'Service', children: [
-        Row(children: [
-          Icon(
-            isHealthy ? Icons.check_circle_outline : Icons.error_outline,
-            color: isHealthy
-                ? Theme.of(context).colorScheme.primary
-                : Theme.of(context).colorScheme.error,
-          ),
-          const SizedBox(width: 8),
-          Expanded(child: Text(translate(statusLabel))),
-          if (!isHealthy)
-            _Button('Start', () {
-              start_service(true);
-            }),
-        ]).marginOnly(left: _kContentHMargin, right: _kContentHMargin),
-      ]);
-    });
+    return AnimatedBuilder(
+      animation: gFFI.serverModel,
+      builder: (context, _) => Obx(() {
+        final isInstalledDaemon =
+            !isWindows || bind.mainIsInstalledDaemon(prompt: false);
+        final isStopped = serviceStop.value;
+        final isLive = !isWindows ||
+            (gFFI.serverModel.serviceRunning &&
+                gFFI.serverModel.connectStatus >= 0);
+        final isHealthy = isInstalledDaemon && !isStopped && isLive;
+        final statusLabel = !isInstalledDaemon || (!isStopped && !isLive)
+            ? 'Service is not running'
+            : (isStopped ? 'Stopped' : 'Running');
+        return _Card(title: 'Service', children: [
+          Row(children: [
+            Icon(
+              isHealthy ? Icons.check_circle_outline : Icons.error_outline,
+              color: isHealthy
+                  ? Theme.of(context).colorScheme.primary
+                  : Theme.of(context).colorScheme.error,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(translate(statusLabel))),
+            if (!isHealthy)
+              _Button('Start', () {
+                start_service(true);
+              }),
+          ]).marginOnly(left: _kContentHMargin, right: _kContentHMargin),
+        ]);
+      }),
+    );
   }
 
   Widget other() {
