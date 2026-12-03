@@ -1,6 +1,30 @@
 use base::config::keys;
 use std::collections::HashMap;
 
+#[cfg(windows)]
+pub(crate) const WINDOWS_PRODUCT_NAME: &str = "RustDeskLite";
+
+#[cfg(windows)]
+pub(crate) fn initialize_windows_identity() {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        *hbb_common::config::APP_NAME.write().unwrap() = WINDOWS_PRODUCT_NAME.to_owned();
+    });
+}
+
+#[cfg(windows)]
+pub(crate) fn seed_windows_device_id() {
+    use hbb_common::config::Config;
+
+    if !std::env::args_os().nth(1).is_some_and(|arg| arg == "--import-config")
+        && matches!(Config::file().try_exists(), Ok(false))
+    {
+        // The desktop default uses the MAC address. A fresh fork profile must
+        // start with a different ID when stock RustDesk runs on the same host.
+        Config::update_id();
+    }
+}
+
 /// Capabilities outside the initial Windows desktop product are denied here,
 /// even when an older profile or a remote account policy still enables them.
 pub(crate) fn is_disabled_windows_capability(option: &str) -> bool {

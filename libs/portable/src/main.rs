@@ -189,7 +189,9 @@ fn setup(
     }
     write_meta(&dir, ts, &metadata_paths);
     #[cfg(windows)]
-    win::copy_runtime_broker(&dir);
+    if app_dir_name(&reader.exe) != "rustdesklite" {
+        win::copy_runtime_broker(&dir);
+    }
     #[cfg(linux)]
     reader.configure_permission(&dir);
     Some(dir.join(&reader.exe))

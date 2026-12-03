@@ -1193,6 +1193,10 @@ pub fn main_get_connect_status() -> String {
                 "service_running".to_owned(),
                 serde_json::Value::Bool(service_running),
             );
+            obj.insert(
+                "service_ipc_ready".to_owned(),
+                serde_json::Value::Bool(crate::ui_interface::has_recent_ipc_status_reply()),
+            );
         }
         serde_json::to_string(&value).unwrap_or("".to_string())
     }

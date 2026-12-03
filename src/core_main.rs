@@ -224,7 +224,9 @@ pub fn core_main() -> Option<CoreMainAction> {
 
         #[cfg(windows)]
         {
-            crate::platform::try_remove_temp_update_files();
+            if !crate::fork_policy::official_updates_disabled() {
+                crate::platform::try_remove_temp_update_files();
+            }
             hbb_common::config::PeerConfig::preload_peers();
         }
         std::thread::spawn(move || crate::start_server(false, no_server));

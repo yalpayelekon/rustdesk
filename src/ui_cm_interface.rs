@@ -1128,15 +1128,13 @@ async fn handle_fs(
             }
         }
         ipc::FS::WriteDone { id, file_num } => {
-            if let Some(job) = fs::remove_job(id, write_jobs) {
-                #[cfg(target_os = "android")]
-                let mut job = job;
+            if let Some(mut job) = fs::remove_job(id, write_jobs) {
                 #[cfg(target_os = "android")]
                 if let Err(error) = job.finish_document().await {
                     send_raw(fs::new_error(id, error, file_num), tx);
                     return;
                 }
-                if let Err(err) = job.modify_time() {
+                if let Err(err) = job.finish_write().await {
                     let err_str = err.to_string();
                     tx_log.map(|tx| tx.send(serialize_transfer_job(&job, false, false, &err_str)));
                     send_raw(fs::new_error(id, err_str, file_num), tx);

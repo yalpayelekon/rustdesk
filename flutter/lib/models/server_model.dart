@@ -35,7 +35,8 @@ class ServerModel with ChangeNotifier {
   bool _showElevation = false;
   bool hideCm = false;
   int _connectStatus = 0; // Rendezvous Server status
-  bool _serviceRunning = true;
+  bool _serviceRunning = false;
+  bool _serviceIpcReady = false;
   String _verificationMethod = "";
   String _temporaryPasswordLength = "";
   bool _allowNumericOneTimePassword = false;
@@ -71,6 +72,7 @@ class ServerModel with ChangeNotifier {
 
   int get connectStatus => _connectStatus;
   bool get serviceRunning => _serviceRunning;
+  bool get serviceIpcReady => _serviceIpcReady;
 
   String get verificationMethod {
     final index = [
@@ -156,10 +158,15 @@ class ServerModel with ChangeNotifier {
           jsonDecode(await bind.mainGetConnectStatus()) as Map<String, dynamic>;
       final statusNum = connectionStatus['status_num'] as int;
       final serviceRunning =
-          connectionStatus['service_running'] as bool? ?? (statusNum >= 0);
-      if (statusNum != _connectStatus || serviceRunning != _serviceRunning) {
+          connectionStatus['service_running'] as bool? ?? false;
+      final serviceIpcReady =
+          connectionStatus['service_ipc_ready'] as bool? ?? false;
+      if (statusNum != _connectStatus ||
+          serviceRunning != _serviceRunning ||
+          serviceIpcReady != _serviceIpcReady) {
         _connectStatus = statusNum;
         _serviceRunning = serviceRunning;
+        _serviceIpcReady = serviceIpcReady;
         notifyListeners();
       }
 

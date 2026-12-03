@@ -73,6 +73,17 @@ lazy_static::lazy_static! {
     static ref IS_REMOTE_MODIFY_ENABLED_BY_CONTROL_PERMISSIONS : Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(None));
 }
 
+#[cfg(windows)]
+static LAST_IPC_STATUS_REPLY: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+#[cfg(windows)]
+pub(crate) fn has_recent_ipc_status_reply() -> bool {
+    LAST_IPC_STATUS_REPLY
+        .lock()
+        .unwrap()
+        .is_some_and(|reply| reply.elapsed() < std::time::Duration::from_secs(5))
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 lazy_static::lazy_static! {
     static ref OPTION_SYNCED: Arc<Mutex<bool>> = Default::default();
@@ -1460,6 +1471,10 @@ async fn check_connect_status_(reconnect: bool, rx: mpsc::UnboundedReceiver<ipc:
                                 video_conn_count = n;
                             }
                             Ok(Some(ipc::Data::OnlineStatus(Some((mut x, _c))))) => {
+                                #[cfg(windows)]
+                                {
+                                    *LAST_IPC_STATUS_REPLY.lock().unwrap() = Some(std::time::Instant::now());
+                                }
                                 if x > 0 {
                                     x = 1
                                 }
@@ -1511,6 +1526,10 @@ async fn check_connect_status_(reconnect: bool, rx: mpsc::UnboundedReceiver<ipc:
                     }
                 }
             }
+        }
+        #[cfg(windows)]
+        {
+            *LAST_IPC_STATUS_REPLY.lock().unwrap() = None;
         }
         if !reconnect {
             OPTIONS

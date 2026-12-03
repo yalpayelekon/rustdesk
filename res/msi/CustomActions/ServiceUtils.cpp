@@ -6,6 +6,7 @@
 #include <iostream>
 #include <Windows.h>
 #include <strsafe.h>
+#include <vector>
 
 bool MyCreateServiceW(LPCWSTR serviceName, LPCWSTR displayName, LPCWSTR binaryPath)
 {
@@ -53,6 +54,31 @@ bool MyCreateServiceW(LPCWSTR serviceName, LPCWSTR displayName, LPCWSTR binaryPa
     CloseServiceHandle(schService);
     CloseServiceHandle(schSCManager);
     return true;
+}
+
+bool MyServiceMatchesBinaryW(LPCWSTR serviceName, LPCWSTR binaryPath)
+{
+    SC_HANDLE manager = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT);
+    if (!manager) {
+        return false;
+    }
+    SC_HANDLE service = OpenServiceW(manager, serviceName, SERVICE_QUERY_CONFIG);
+    bool matches = false;
+    if (service) {
+        DWORD bytesNeeded = 0;
+        QueryServiceConfigW(service, NULL, 0, &bytesNeeded);
+        if (GetLastError() == ERROR_INSUFFICIENT_BUFFER && bytesNeeded) {
+            std::vector<BYTE> buffer(bytesNeeded);
+            auto config = reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buffer.data());
+            matches = QueryServiceConfigW(service, config, bytesNeeded, &bytesNeeded)
+                && config->dwServiceType == SERVICE_WIN32_OWN_PROCESS
+                && config->lpBinaryPathName
+                && _wcsicmp(config->lpBinaryPathName, binaryPath) == 0;
+        }
+        CloseServiceHandle(service);
+    }
+    CloseServiceHandle(manager);
+    return matches;
 }
 
 bool MyDeleteServiceW(LPCWSTR serviceName)

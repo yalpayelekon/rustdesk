@@ -445,6 +445,8 @@ pub struct TransferJob {
 
     #[serde(skip_serializing)]
     data_stream: Option<DataStream>,
+    #[serde(skip_serializing)]
+    staged_file_expected: bool,
     pub total_size: u64,
     finished_size: u64,
     transferred: u64,
@@ -791,6 +793,9 @@ impl TransferJob {
             if file_num < self.files.len() {
                 let entry = &self.files[file_num];
                 let Some(path) = self.resolve_entry_path(p, &entry.name) else {
+                    if self.staged_file_expected {
+                        bail!("Invalid destination for staged transfer file {}", entry.name);
+                    }
                     return Ok(());
                 };
                 let download_path = format!("{}.download", get_string(&path));
@@ -819,7 +824,10 @@ impl TransferJob {
                             );
                         }
                     }
-                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    Err(err)
+                        if err.kind() == std::io::ErrorKind::NotFound
+                            && !self.staged_file_expected =>
+                    {
                         return Ok(());
                     }
                     Err(err) => {
@@ -835,6 +843,17 @@ impl TransferJob {
                 }
             }
         }
+        Ok(())
+    }
+
+    pub async fn finish_write(&mut self) -> ResultType<()> {
+        if !self.is_download() {
+            if let Some(DataStream::FileStream(file)) = self.data_stream.take() {
+                file.sync_all().await?;
+            }
+        }
+        self.modify_time()?;
+        self.staged_file_expected = false;
         Ok(())
     }
 
@@ -888,19 +907,20 @@ impl TransferJob {
         if self.is_document() {
             return self.write_document(block).await;
         }
+        let file_num = block.file_num as usize;
+        if matches!(self.data_source, DataSource::FilePath(_)) {
+            if file_num >= self.files.len() {
+                bail!("Wrong file number");
+            }
+            if (file_num != self.file_num as usize || self.data_stream.is_none())
+                && (self.data_stream.is_some() || self.staged_file_expected)
+            {
+                self.finish_write().await?;
+            }
+        }
         match &self.data_source {
             DataSource::FilePath(p) => {
-                let file_num = block.file_num as usize;
-                if file_num >= self.files.len() {
-                    bail!("Wrong file number");
-                }
                 if file_num != self.file_num as usize || self.data_stream.is_none() {
-                    if let Some(DataStream::FileStream(file)) = self.data_stream.as_mut() {
-                        file.sync_all().await?;
-                    }
-                    if self.data_stream.take().is_some() {
-                        self.modify_time()?;
-                    }
                     self.file_num = block.file_num;
                     let entry = &self.files[file_num];
                     let (path, digest_path) = if self.r#type == JobType::Printer {
@@ -926,6 +946,7 @@ impl TransferJob {
                         }
                     }
                     self.data_stream = Some(DataStream::FileStream(File::create(&path).await?));
+                    self.staged_file_expected = digest_path.is_some();
                     if let Some(dp) = digest_path.as_ref() {
                         std::fs::write(dp, json!(self.digest).to_string()).ok();
                     }

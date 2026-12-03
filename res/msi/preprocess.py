@@ -87,6 +87,9 @@ def make_parser():
         "-v", "--version", type=str, default="", help="The app version."
     )
     parser.add_argument(
+        "--build-date", default="", help="Build date from the compiled source (YYYY-MM-DD HH:MM)."
+    )
+    parser.add_argument(
         "--revision-version", type=int, default=default_revision_version(), help="The revision version."
     )
     parser.add_argument(
@@ -184,8 +187,11 @@ def insert_components_between_tags(lines, index_start, app_name, dist_dir, templ
             # Don't generate Component Id and File Id like 'Component_{idx}' and 'File_{idx}'
             # because it will cause error
             # "Error WIX0130	The primary key 'xxxx' is duplicated in table 'Directory'"
+            component_guid = uuid.uuid5(
+                uuid.NAMESPACE_OID, f"{app_name.lower()}:payload:{relative.lower()}"
+            )
             to_insert_lines = f"""
-{indent}<Component Guid="{uuid.uuid4()}" {dir_attr}{condition_attr}>
+{indent}<Component Guid="{component_guid}" {dir_attr}{condition_attr}>
 {indent}{g_indent_unit}<File Source="{file_path.as_posix()}" KeyPath="yes" Checksum="yes"{disk_attr} />
 {indent}</Component>
 """
@@ -462,6 +468,9 @@ def prepare_resources():
 
 def init_global_vars(dist_dir, app_name, args):
     dist_app = dist_dir.joinpath(app_name + ".exe")
+    if not dist_app.is_file():
+        print(f"Error: application executable not found: {dist_app}")
+        return False
 
     def read_process_output(args):
         process = subprocess.Popen(
@@ -488,9 +497,9 @@ def init_global_vars(dist_dir, app_name, args):
             raise ValueError(f"Invalid revision version: {args.revision_version}")    
         g_version = f"{g_version}.{args.revision_version}"
 
-    g_build_date = read_process_output("--build-date")
+    g_build_date = args.build_date or read_process_output("--build-date")
     build_date_pattern = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}")
-    if not build_date_pattern.match(g_build_date):
+    if not build_date_pattern.fullmatch(g_build_date):
         print(f"Error: build date {g_build_date} not found in {dist_app}")
         return False
 
@@ -498,7 +507,7 @@ def init_global_vars(dist_dir, app_name, args):
 
 
 def update_license_file(app_name):
-    if app_name == "RustDesk":
+    if app_name in ("RustDesk", "RustDeskLite"):
         return
     license_file = Path(sys.argv[0]).parent.joinpath("Package/License.rtf")
     with open(license_file, "r", encoding="utf-8") as f:
@@ -510,7 +519,7 @@ def update_license_file(app_name):
         f.write(license_content)
 
 
-def replace_component_guids_in_wxs():
+def replace_component_guids_in_wxs(app_name):
     langs_dir = Path(sys.argv[0]).parent.joinpath("Package")
     for file_path in langs_dir.glob("**/*.wxs"):
         with open(file_path, "r", encoding="utf-8") as f:
@@ -520,7 +529,10 @@ def replace_component_guids_in_wxs():
         for i, line in enumerate(lines):
             match = re.search(r'Component.+Guid="([^"]+)"', line)
             if match:
-                lines[i] = re.sub(r'Guid="[^"]+"', f'Guid="{uuid.uuid4()}"', line)
+                guid = uuid.uuid5(
+                    uuid.NAMESPACE_OID, f"{app_name.lower()}:component:{match[1].lower()}"
+                )
+                lines[i] = re.sub(r'Guid="[^"]+"', f'Guid="{guid}"', line)
 
         with open(file_path, "w", encoding="utf-8") as f:
             f.writelines(lines)
@@ -545,7 +557,7 @@ if __name__ == "__main__":
         sys.exit(-1)
 
     if app_name != "RustDesk":
-        replace_component_guids_in_wxs()
+        replace_component_guids_in_wxs(app_name)
 
     if not gen_upgrade_info():
         sys.exit(-1)

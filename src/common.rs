@@ -129,7 +129,11 @@ pub fn init_sodium() {
 }
 
 pub fn global_init() -> bool {
+    #[cfg(windows)]
+    crate::fork_policy::initialize_windows_identity();
     init_sodium();
+    #[cfg(windows)]
+    crate::fork_policy::seed_windows_device_id();
     #[cfg(all(target_os = "linux", feature = "drm"))]
     crate::platform::linux::dispatch_wayland_display_probe();
     #[cfg(target_os = "linux")]
@@ -2516,6 +2520,8 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
+    #[cfg(windows)]
+    crate::fork_policy::initialize_windows_identity();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2635,9 +2641,12 @@ pub fn read_custom_client(config: &str) {
     };
 
     if let Some(app_name) = data.remove("app-name") {
+        #[cfg(not(windows))]
         if let Some(app_name) = app_name.as_str() {
             *config::APP_NAME.write().unwrap() = app_name.to_owned();
         }
+        #[cfg(windows)]
+        let _ = app_name;
     }
 
     let mut map_display_settings = HashMap::new();
@@ -2716,7 +2725,14 @@ pub fn get_builtin_option(key: &str) -> String {
 
 #[inline]
 pub fn is_custom_client() -> bool {
-    get_app_name() != "RustDesk"
+    #[cfg(windows)]
+    {
+        false
+    }
+    #[cfg(not(windows))]
+    {
+        get_app_name() != "RustDesk"
+    }
 }
 
 pub fn verify_login(_raw: &str, _id: &str) -> bool {

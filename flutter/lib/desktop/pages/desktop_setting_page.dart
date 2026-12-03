@@ -502,13 +502,13 @@ class _GeneralState extends State<_General> {
         final isInstalledDaemon =
             !isWindows || bind.mainIsInstalledDaemon(prompt: false);
         final isStopped = serviceStop.value;
-        final isLive = !isWindows ||
-            (gFFI.serverModel.serviceRunning &&
-                gFFI.serverModel.connectStatus >= 0);
+        final isRunning = !isWindows || gFFI.serverModel.serviceRunning;
+        final isLive =
+            isRunning && (!isWindows || gFFI.serverModel.serviceIpcReady);
         final isHealthy = isInstalledDaemon && !isStopped && isLive;
-        final statusLabel = !isInstalledDaemon || (!isStopped && !isLive)
+        final statusLabel = !isInstalledDaemon || (!isStopped && !isRunning)
             ? 'Service is not running'
-            : (isStopped ? 'Stopped' : 'Running');
+            : (isStopped ? 'Stopped' : (!isLive ? 'Waiting' : 'Running'));
         return _Card(title: 'Service', children: [
           Row(children: [
             Icon(
@@ -519,7 +519,7 @@ class _GeneralState extends State<_General> {
             ),
             const SizedBox(width: 8),
             Expanded(child: Text(translate(statusLabel))),
-            if (!isHealthy)
+            if (!isHealthy && (!isRunning || isStopped))
               _Button('Start', () {
                 start_service(true);
               }),
@@ -2706,6 +2706,11 @@ class _AboutState extends State<_About> {
                             'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
                             style: const TextStyle(color: Colors.white),
                           ),
+                          if (isWindows)
+                            const Text(
+                              'RustDeskLite is an independent fork of RustDesk.',
+                              style: TextStyle(color: Colors.white),
+                            ),
                           Text(
                             translate('Slogan_tip'),
                             style: TextStyle(
