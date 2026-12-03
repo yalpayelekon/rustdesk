@@ -11,6 +11,8 @@ bool MyCreateServiceW(LPCWSTR serviceName, LPCWSTR displayName, LPCWSTR binaryPa
 bool MyDeleteServiceW(LPCWSTR serviceName);
 bool MyStartServiceW(LPCWSTR serviceName);
 bool MyStopServiceW(LPCWSTR serviceName);
+bool MyConfigureServiceRecoveryW(LPCWSTR serviceName);
+bool WaitForServiceRunningW(LPCWSTR serviceName, DWORD timeoutMs);
 
 std::wstring ReadConfig(const std::wstring& filename, const std::wstring& key);
 

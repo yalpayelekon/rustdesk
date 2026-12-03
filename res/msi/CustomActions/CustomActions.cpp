@@ -553,6 +553,17 @@ UINT __stdcall CreateStartService(__in MSIHANDLE hInstall)
         TryCreateStartServiceByShell(svcName, svcBinary, szSvcDisplayName);
     }
 
+    if (!WaitForServiceRunningW(svcName, 30000)) {
+        WcaLog(LOGMSG_STANDARD, "Service \"%ls\" did not reach the running state.", svcName);
+        hr = E_FAIL;
+        goto LExit;
+    }
+    if (!MyConfigureServiceRecoveryW(svcName)) {
+        WcaLog(LOGMSG_STANDARD, "Service recovery configuration failed for \"%ls\".", svcName);
+        hr = E_FAIL;
+        goto LExit;
+    }
+
 LExit:
     if (pwzData) {
         ReleaseStr(pwzData);

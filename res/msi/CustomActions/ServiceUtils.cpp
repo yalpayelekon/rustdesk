@@ -101,6 +101,9 @@ bool MyStartServiceW(LPCWSTR serviceName)
     }
 
     bool success = StartServiceW(hService, 0, NULL);
+    if (!success && GetLastError() == ERROR_SERVICE_ALREADY_RUNNING) {
+        success = true;
+    }
     if (!success) {
         WcaLog(LOGMSG_STANDARD, "Failed to start service: %ls, error: 0x%02X", serviceName, GetLastError());
     }
@@ -109,6 +112,63 @@ bool MyStartServiceW(LPCWSTR serviceName)
     CloseServiceHandle(hSCManager);
 
     return success;
+}
+
+bool MyConfigureServiceRecoveryW(LPCWSTR serviceName)
+{
+    SC_HANDLE hSCManager = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT);
+    if (hSCManager == NULL) {
+        WcaLog(LOGMSG_STANDARD, "Failed to open Service Control Manager for recovery configuration, error: 0x%02X", GetLastError());
+        return false;
+    }
+
+    SC_HANDLE hService = OpenServiceW(hSCManager, serviceName, SERVICE_CHANGE_CONFIG);
+    if (hService == NULL) {
+        WcaLog(LOGMSG_STANDARD, "Failed to open service for recovery configuration: %ls, error: 0x%02X", serviceName, GetLastError());
+        CloseServiceHandle(hSCManager);
+        return false;
+    }
+
+    SC_ACTION actions[3] = {
+        { SC_ACTION_RESTART, 30000 },
+        { SC_ACTION_RESTART, 60000 },
+        { SC_ACTION_RESTART, 300000 },
+    };
+    SERVICE_FAILURE_ACTIONSW failureActions = {};
+    failureActions.dwResetPeriod = 86400;
+    failureActions.cActions = ARRAYSIZE(actions);
+    failureActions.lpsaActions = actions;
+
+    BOOL success = ChangeServiceConfig2W(
+        hService, SERVICE_CONFIG_FAILURE_ACTIONS, &failureActions);
+    if (!success) {
+        WcaLog(LOGMSG_STANDARD, "Failed to set service recovery actions: %ls, error: 0x%02X", serviceName, GetLastError());
+    }
+    else {
+        SERVICE_FAILURE_ACTIONS_FLAG failureActionsFlag = {};
+        failureActionsFlag.fFailureActionsOnNonCrashFailures = TRUE;
+        success = ChangeServiceConfig2W(
+            hService, SERVICE_CONFIG_FAILURE_ACTIONS_FLAG, &failureActionsFlag);
+        if (!success) {
+            WcaLog(LOGMSG_STANDARD, "Failed to enable service recovery for non-crash failures: %ls, error: 0x%02X", serviceName, GetLastError());
+        }
+    }
+
+    CloseServiceHandle(hService);
+    CloseServiceHandle(hSCManager);
+    return success;
+}
+
+bool WaitForServiceRunningW(LPCWSTR serviceName, DWORD timeoutMs)
+{
+    const ULONGLONG deadline = GetTickCount64() + timeoutMs;
+    do {
+        if (IsServiceRunningW(serviceName)) {
+            return true;
+        }
+        Sleep(250);
+    } while (GetTickCount64() < deadline);
+    return IsServiceRunningW(serviceName);
 }
 
 bool MyStopServiceW(LPCWSTR serviceName)
@@ -169,7 +229,7 @@ bool QueryServiceStatusExW(LPCWSTR serviceName, SERVICE_STATUS_PROCESS* status)
 
 bool IsServiceRunningW(LPCWSTR serviceName)
 {
-    SERVICE_STATUS_PROCESS serviceStatus;
-    QueryServiceStatusExW(serviceName, &serviceStatus);
-    return (serviceStatus.dwCurrentState == SERVICE_RUNNING);
+    SERVICE_STATUS_PROCESS serviceStatus = {};
+    return QueryServiceStatusExW(serviceName, &serviceStatus) &&
+        serviceStatus.dwCurrentState == SERVICE_RUNNING;
 }
