@@ -984,7 +984,8 @@ Future<List<TToggleMenu>> toolbarCursor(
             : null));
   }
   // follow remote cursor
-  if (pi.platform != kPeerPlatformAndroid &&
+  if (!isWindows &&
+      pi.platform != kPeerPlatformAndroid &&
       !ffi.canvasModel.cursorEmbedded &&
       !pi.isWayland &&
       versionCmp(pi.version, "1.2.4") >= 0 &&
@@ -1025,7 +1026,8 @@ Future<List<TToggleMenu>> toolbarCursor(
         }));
   }
   // follow remote window focus
-  if (pi.platform != kPeerPlatformAndroid &&
+  if (!isWindows &&
+      pi.platform != kPeerPlatformAndroid &&
       !ffi.canvasModel.cursorEmbedded &&
       !pi.isWayland &&
       versionCmp(pi.version, "1.2.4") >= 0 &&
@@ -1049,6 +1051,7 @@ Future<List<TToggleMenu>> toolbarCursor(
   // zoom cursor
   final viewStyle = await bind.sessionGetViewStyle(sessionId: sessionId) ?? '';
   if (!isMobile &&
+      !isWindows &&
       pi.platform != kPeerPlatformAndroid &&
       viewStyle != kRemoteViewStyleOriginal) {
     final option = 'zoom-cursor';
@@ -1090,7 +1093,7 @@ Future<List<TToggleMenu>> toolbarDisplayToggle(
       },
       child: Text(translate('Show quality monitor'))));
   // mute
-  if (isDefaultConn && perms['audio'] != false) {
+  if (!isWindows && isDefaultConn && perms['audio'] != false) {
     final option = 'disable-audio';
     final value =
         bind.sessionGetToggleOptionSync(sessionId: sessionId, arg: option);
@@ -1247,6 +1250,9 @@ var togglePrivacyModeTime = DateTime.now().subtract(const Duration(hours: 1));
 
 List<TToggleMenu> toolbarPrivacyMode(
     RxString privacyModeState, BuildContext context, String id, FFI ffi) {
+  if (isWindows) {
+    return [];
+  }
   final ffiModel = ffi.ffiModel;
   final pi = ffiModel.pi;
   final sessionId = ffi.sessionId;
@@ -1402,7 +1408,7 @@ List<TToggleMenu> toolbarKeyboardToggles(FFI ffi) {
   }
 
   // reverse mouse wheel
-  if (ffiModel.keyboard) {
+  if (!isWindows && ffiModel.keyboard) {
     var optionValue =
         bind.sessionGetReverseMouseWheelSync(sessionId: sessionId) ?? '';
     if (optionValue == '') {
@@ -1422,7 +1428,7 @@ List<TToggleMenu> toolbarKeyboardToggles(FFI ffi) {
   }
 
   // swap left right mouse
-  if (ffiModel.keyboard) {
+  if (!isWindows && ffiModel.keyboard) {
     final option = 'swap-left-right-mouse';
     final value =
         bind.sessionGetToggleOptionSync(sessionId: sessionId, arg: option);

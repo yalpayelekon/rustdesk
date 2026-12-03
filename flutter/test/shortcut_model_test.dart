@@ -245,7 +245,15 @@ void main() {
           ));
 
       await showControls();
-      expect(find.text(label), findsOneWidget);
+      final alwaysHiddenOnWindows = isWindows &&
+          (option == kOptionHideToolbarViewCamera ||
+              option == kOptionHideToolbarTerminal ||
+              option == kOptionHideToolbarTcpTunneling);
+      if (alwaysHiddenOnWindows) {
+        expect(find.text(label), findsNothing);
+      } else {
+        expect(find.text(label), findsOneWidget);
+      }
       binding.option = option;
       await showControls();
       expect(find.text(label), findsNothing);

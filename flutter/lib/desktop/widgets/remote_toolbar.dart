@@ -2604,7 +2604,7 @@ class _KeyboardMenu extends StatelessWidget {
   mouseSpeed() {
     final speedWidgets = [];
     final sessionId = ffi.sessionId;
-    if (isDesktop) {
+    if (isDesktop && !isWindows) {
       if (ffi.ffiModel.keyboard) {
         final enabled = !ffi.ffiModel.viewOnly;
         final trackpad = MenuButton(

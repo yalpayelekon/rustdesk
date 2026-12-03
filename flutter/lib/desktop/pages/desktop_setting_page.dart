@@ -497,17 +497,28 @@ class _GeneralState extends State<_General> {
       return const Offstage();
     }
     return Obx(() {
+      final isInstalledDaemon =
+          !isWindows || bind.mainIsInstalledDaemon(prompt: false);
+      final isStopped = serviceStop.value;
+      final isHealthy = isInstalledDaemon && !isStopped;
+      final statusLabel = !isInstalledDaemon
+          ? 'Service is not running'
+          : (isStopped ? 'Stopped' : 'Running');
       return _Card(title: 'Service', children: [
         Row(children: [
           Icon(
-            serviceStop.value ? Icons.error_outline : Icons.check_circle_outline,
-            color: serviceStop.value
-                ? Theme.of(context).colorScheme.error
-                : Theme.of(context).colorScheme.primary,
+            isHealthy ? Icons.check_circle_outline : Icons.error_outline,
+            color: isHealthy
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).colorScheme.error,
           ),
           const SizedBox(width: 8),
-          Text(translate(serviceStop.value ? 'Stopped' : 'Running')),
-        ]).marginOnly(left: _kContentHMargin),
+          Expanded(child: Text(translate(statusLabel))),
+          if (!isHealthy)
+            _Button('Start', () {
+              start_service(true);
+            }),
+        ]).marginOnly(left: _kContentHMargin, right: _kContentHMargin),
       ]);
     });
   }
@@ -1804,12 +1815,11 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   Widget network(BuildContext context) {
     final hideServer =
         bind.mainGetBuildinOption(key: kOptionHideServerSetting) == 'Y';
-    final hideProxy = isWeb ||
-        isWindows ||
-        bind.mainGetBuildinOption(key: kOptionHideProxySetting) == 'Y';
+    final hideProxy =
+        isWeb || bind.mainGetBuildinOption(key: kOptionHideProxySetting) == 'Y';
     final hideWebSocket = isWeb ||
-        isWindows ||
         bind.mainGetBuildinOption(key: kOptionHideWebSocketSetting) == 'Y';
+    final showWindowsAdvanced = isWindows && (!hideProxy || !hideWebSocket);
 
     if (hideServer && hideProxy && hideWebSocket) {
       return Offstage();
@@ -1905,15 +1915,43 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
                   title: 'ID/Relay Server',
                   onTap: () => showServerSettings(gFFI.dialogManager, setState),
                 ),
-              if (!hideProxy && !hideServer) divider,
-              if (!hideProxy)
+              if (showWindowsAdvanced) ...[
+                if (!hideServer) divider,
+                ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  title: Text(
+                    translate('Advanced'),
+                    style: TextStyle(fontSize: _kContentFontSize),
+                  ),
+                  children: [
+                    if (!hideProxy)
+                      listTile(
+                        icon: Icons.network_ping_outlined,
+                        title: 'Socks5/Http(s) Proxy',
+                        onTap: changeSocks5Proxy,
+                      ),
+                    if (!hideWebSocket && !hideProxy) divider,
+                    if (!hideWebSocket)
+                      switchWidget(
+                          Icons.web_asset_outlined,
+                          'Use WebSocket',
+                          '${translate('websocket_tip')}\n\n${translate('server-oss-not-support-tip')}',
+                          kOptionAllowWebSocket),
+                  ],
+                ),
+              ],
+              if (!isWindows && !hideProxy && !hideServer) divider,
+              if (!isWindows && !hideProxy)
                 listTile(
                   icon: Icons.network_ping_outlined,
                   title: 'Socks5/Http(s) Proxy',
                   onTap: changeSocks5Proxy,
                 ),
-              if (!hideWebSocket && (!hideServer || !hideProxy)) divider,
-              if (!hideWebSocket)
+              if (!isWindows && !hideWebSocket && (!hideServer || !hideProxy))
+                divider,
+              if (!isWindows && !hideWebSocket)
                 switchWidget(
                     Icons.web_asset_outlined,
                     'Use WebSocket',
