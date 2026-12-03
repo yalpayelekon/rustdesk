@@ -306,8 +306,7 @@ impl TransferJob {
 
     pub fn finish_download(&self) -> ResultType<()> {
         if !self.is_download() {
-            self.modify_time();
-            return Ok(());
+            return self.modify_time();
         }
         if self.data_stream.is_none() {
             return Ok(());

@@ -338,7 +338,10 @@ fn non_download_finalize_preserves_staging_and_digest_on_rename_failure() {
 
     let mut job = dir.job();
     job.download = None;
-    job.modify_time();
+    assert!(
+        job.modify_time().is_err(),
+        "finalize must return an error when renaming staging file fails"
+    );
 
     assert!(download.exists(), "staging file must remain when finalize rename fails");
     assert!(digest.exists(), "digest file must remain when finalize rename fails");
@@ -357,7 +360,10 @@ fn non_download_finalize_renames_and_cleans_digest_on_success() {
 
     let mut job = dir.job();
     job.download = None;
-    job.modify_time();
+    assert!(
+        job.modify_time().is_ok(),
+        "finalize should succeed when target is writable"
+    );
 
     assert!(!download.exists(), "staging file should be renamed to target");
     assert!(!digest.exists(), "digest file should be cleaned after rename succeeds");

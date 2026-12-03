@@ -771,26 +771,27 @@ impl TransferJob {
         }
     }
 
-    pub fn modify_time(&self) {
+    pub fn modify_time(&self) -> ResultType<()> {
         #[cfg(any(target_os = "android", all(test, unix)))]
         if self.is_document() {
-            return;
+            return Ok(());
         }
         if self.is_download() {
             if let Err(err) = self.finish_download() {
                 log::error!("Failed to finish download {}: {}", self.id, err);
+                return Err(err);
             }
-            return;
+            return Ok(());
         }
         if self.r#type == JobType::Printer {
-            return;
+            return Ok(());
         }
         if let DataSource::FilePath(p) = &self.data_source {
             let file_num = self.file_num as usize;
             if file_num < self.files.len() {
                 let entry = &self.files[file_num];
                 let Some(path) = self.resolve_entry_path(p, &entry.name) else {
-                    return;
+                    return Ok(());
                 };
                 let download_path = format!("{}.download", get_string(&path));
                 let digest_path = format!("{}.digest", get_string(&path));
@@ -818,6 +819,9 @@ impl TransferJob {
                             );
                         }
                     }
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                        return Ok(());
+                    }
                     Err(err) => {
                         log::error!(
                             "Failed to finalize transfer {} -> {} for job {}: {}",
@@ -826,10 +830,12 @@ impl TransferJob {
                             self.id,
                             err
                         );
+                        return Err(err.into());
                     }
                 }
             }
         }
+        Ok(())
     }
 
     pub fn remove_download_file(&self) {
@@ -889,9 +895,11 @@ impl TransferJob {
                     bail!("Wrong file number");
                 }
                 if file_num != self.file_num as usize || self.data_stream.is_none() {
-                    self.modify_time();
                     if let Some(DataStream::FileStream(file)) = self.data_stream.as_mut() {
                         file.sync_all().await?;
+                    }
+                    if self.data_stream.take().is_some() {
+                        self.modify_time()?;
                     }
                     self.file_num = block.file_num;
                     let entry = &self.files[file_num];
