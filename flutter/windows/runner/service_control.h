@@ -82,6 +82,32 @@ inline DWORD RemoveService(const wchar_t* name) {
   return error == ERROR_SERVICE_MARKED_FOR_DELETE ? ERROR_SUCCESS : error;
 }
 
+inline DWORD ConfigureServiceRecovery(SC_HANDLE service) {
+  // Terminal SC_ACTION_NONE bounds retries: Windows repeats the last action
+  // in the array for all subsequent failures within dwResetPeriod.
+  SC_ACTION actions[4] = {
+      {SC_ACTION_RESTART, 30000},
+      {SC_ACTION_RESTART, 60000},
+      {SC_ACTION_RESTART, 300000},
+      {SC_ACTION_NONE, 0},
+  };
+  SERVICE_FAILURE_ACTIONSW failure_actions{};
+  failure_actions.dwResetPeriod = 86400;
+  failure_actions.cActions = 4;
+  failure_actions.lpsaActions = actions;
+  if (!ChangeServiceConfig2W(service, SERVICE_CONFIG_FAILURE_ACTIONS,
+                             &failure_actions)) {
+    return GetLastError();
+  }
+  SERVICE_FAILURE_ACTIONS_FLAG failure_flag{};
+  failure_flag.fFailureActionsOnNonCrashFailures = TRUE;
+  if (!ChangeServiceConfig2W(service, SERVICE_CONFIG_FAILURE_ACTIONS_FLAG,
+                             &failure_flag)) {
+    return GetLastError();
+  }
+  return ERROR_SUCCESS;
+}
+
 inline DWORD InstallService(const wchar_t* name, const wchar_t* executable,
                             bool rollback_on_failure) {
   if (!*executable || wcschr(executable, L'"')) {
@@ -99,7 +125,8 @@ inline DWORD InstallService(const wchar_t* name, const wchar_t* executable,
   }
   ServiceHandle service(
       CreateServiceW(manager.get(), name, display_name.c_str(),
-                     SERVICE_START | DELETE, SERVICE_WIN32_OWN_PROCESS,
+                     SERVICE_START | SERVICE_CHANGE_CONFIG | DELETE,
+                     SERVICE_WIN32_OWN_PROCESS,
                      SERVICE_AUTO_START, SERVICE_ERROR_NORMAL,
                      binary_path.c_str(), nullptr,
                      nullptr, nullptr, nullptr, nullptr),
@@ -108,10 +135,22 @@ inline DWORD InstallService(const wchar_t* name, const wchar_t* executable,
   // --after-install can reuse a registration. Preserve its executable and
   // account, as the previous create-then-start script did.
   if (!service && GetLastError() == ERROR_SERVICE_EXISTS) {
-    service.reset(OpenServiceW(manager.get(), name, SERVICE_START));
+    service.reset(OpenServiceW(manager.get(), name,
+                               SERVICE_START | SERVICE_CHANGE_CONFIG));
   }
   if (!service) {
     return GetLastError();
+  }
+  const DWORD recovery_error = ConfigureServiceRecovery(service.get());
+  if (recovery_error != ERROR_SUCCESS) {
+    if (rollback_on_failure && created && !DeleteService(service.get())) {
+      const DWORD rollback_error = GetLastError();
+      std::fwprintf(
+          stderr,
+          L"Failed to roll back newly created service: Windows error %lu\n",
+          rollback_error);
+    }
+    return recovery_error;
   }
   if (StartServiceW(service.get(), 0, nullptr)) {
     return ERROR_SUCCESS;

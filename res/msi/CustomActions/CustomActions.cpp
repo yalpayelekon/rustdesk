@@ -555,11 +555,15 @@ UINT __stdcall CreateStartService(__in MSIHANDLE hInstall)
 
     if (!WaitForServiceRunningW(svcName, 30000)) {
         WcaLog(LOGMSG_STANDARD, "Service \"%ls\" did not reach the running state.", svcName);
+        MyStopServiceW(svcName);
+        MyDeleteServiceW(svcName);
         hr = E_FAIL;
         goto LExit;
     }
     if (!MyConfigureServiceRecoveryW(svcName)) {
         WcaLog(LOGMSG_STANDARD, "Service recovery configuration failed for \"%ls\".", svcName);
+        MyStopServiceW(svcName);
+        MyDeleteServiceW(svcName);
         hr = E_FAIL;
         goto LExit;
     }

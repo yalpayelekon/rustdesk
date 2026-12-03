@@ -123,17 +123,21 @@ bool MyConfigureServiceRecoveryW(LPCWSTR serviceName)
         return false;
     }
 
-    SC_HANDLE hService = OpenServiceW(hSCManager, serviceName, SERVICE_CHANGE_CONFIG);
+    SC_HANDLE hService = OpenServiceW(
+        hSCManager, serviceName, SERVICE_CHANGE_CONFIG | SERVICE_START);
     if (hService == NULL) {
         WcaLog(LOGMSG_STANDARD, "Failed to open service for recovery configuration: %ls, error: 0x%02X", serviceName, GetLastError());
         CloseServiceHandle(hSCManager);
         return false;
     }
 
-    SC_ACTION actions[3] = {
+    // Terminal SC_ACTION_NONE bounds retries: Windows repeats the last action
+    // in the array for all subsequent failures within dwResetPeriod.
+    SC_ACTION actions[4] = {
         { SC_ACTION_RESTART, 30000 },
         { SC_ACTION_RESTART, 60000 },
         { SC_ACTION_RESTART, 300000 },
+        { SC_ACTION_NONE, 0 },
     };
     SERVICE_FAILURE_ACTIONSW failureActions = {};
     failureActions.dwResetPeriod = 86400;
