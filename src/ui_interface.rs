@@ -171,6 +171,9 @@ pub fn refresh_options() {
 
 #[inline]
 pub fn get_option<T: AsRef<str>>(key: T) -> String {
+    if crate::fork_policy::is_disabled_windows_capability(key.as_ref()) {
+        return "N".to_owned();
+    }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let map = OPTIONS.lock().unwrap();
@@ -426,7 +429,8 @@ pub fn set_options(m: HashMap<String, String>) {
     hbb_common::allow_err!(try_set_options(m));
 }
 
-pub fn try_set_options(m: HashMap<String, String>) -> hbb_common::ResultType<()> {
+pub fn try_set_options(mut m: HashMap<String, String>) -> hbb_common::ResultType<()> {
+    m.retain(|key, _| !crate::fork_policy::is_disabled_windows_capability(key));
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         if !crate::trusted_devices::config::changes_authentication(&m) {
@@ -462,6 +466,9 @@ pub fn set_auth_option(key: String, value: String) -> hbb_common::ResultType<()>
 
 #[inline]
 pub fn set_option(key: String, value: String) {
+    if crate::fork_policy::is_disabled_windows_capability(&key) {
+        return;
+    }
     if key == "2fa"
         || key == keys::OPTION_ENABLE_TRUSTED_DEVICES
         || key == keys::OPTION_TRUSTED_DEVICE_EXPIRATION

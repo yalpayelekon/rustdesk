@@ -2870,6 +2870,26 @@ fn verified_update_artifact_for_release_page_url(
 
 pub fn main_set_common(_key: String, _value: String) {
     #[cfg(target_os = "windows")]
+    if _key == "install-printer"
+        && crate::fork_policy::is_disabled_windows_capability(
+            base::config::keys::OPTION_ENABLE_REMOTE_PRINTER,
+        )
+    {
+        let data = HashMap::from([
+            ("name", serde_json::json!("install-printer-res")),
+            ("success", serde_json::json!(false)),
+            (
+                "msg",
+                serde_json::json!("Remote printing is disabled in this Windows build"),
+            ),
+        ]);
+        let _res = flutter::push_global_event(
+            flutter::APP_TYPE_MAIN,
+            serde_json::ser::to_string(&data).unwrap_or_default(),
+        );
+        return;
+    }
+    #[cfg(target_os = "windows")]
     if _key == "install-printer" && crate::platform::is_win_10_or_greater() {
         std::thread::spawn(move || {
             let (success, msg) = match remote_printer::install_update_printer(&get_app_name()) {
@@ -2904,6 +2924,24 @@ pub fn main_set_common(_key: String, _value: String) {
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     {
         use crate::updater::get_update_download_file_from_url;
+        if crate::fork_policy::official_updates_disabled()
+            && (_key == "download-new-version" || _key == "update-me")
+        {
+            let error = "Fork updates are not configured; official updates are disabled";
+            if _key == "update-me" {
+                push_update_me_error(error.to_owned());
+            } else {
+                let data = HashMap::from([
+                    ("name", serde_json::json!("download-new-version")),
+                    ("error", serde_json::json!(error)),
+                ]);
+                let _res = flutter::push_global_event(
+                    flutter::APP_TYPE_MAIN,
+                    serde_json::ser::to_string(&data).unwrap_or_default(),
+                );
+            }
+            return;
+        }
         if _key == "download-new-version" {
             let download_url = _value.clone();
             let event_key = "download-new-version".to_owned();

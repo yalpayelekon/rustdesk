@@ -135,7 +135,11 @@ pub fn new() -> ServerPtr {
         services: HashMap::new(),
         id_count: hbb_common::rand::random::<i32>() % 1000 + 1000, // ensure positive
     };
-    server.add_service(Box::new(audio_service::new()));
+    if !crate::fork_policy::is_disabled_windows_capability(
+        base::config::keys::OPTION_ENABLE_AUDIO,
+    ) {
+        server.add_service(Box::new(audio_service::new()));
+    }
     #[cfg(not(target_os = "ios"))]
     {
         server.add_service(Box::new(display_service::new()));
@@ -163,15 +167,19 @@ pub fn new() -> ServerPtr {
     }
     #[cfg(all(target_os = "windows", feature = "flutter"))]
     {
-        match printer_service::init(&crate::get_app_name()) {
-            Ok(()) => {
-                log::info!("printer service initialized");
-                server.add_service(Box::new(printer_service::new(
-                    printer_service::NAME.to_owned(),
-                )));
-            }
-            Err(e) => {
-                log::error!("printer service init failed: {}", e);
+        if !crate::fork_policy::is_disabled_windows_capability(
+            base::config::keys::OPTION_ENABLE_REMOTE_PRINTER,
+        ) {
+            match printer_service::init(&crate::get_app_name()) {
+                Ok(()) => {
+                    log::info!("printer service initialized");
+                    server.add_service(Box::new(printer_service::new(
+                        printer_service::NAME.to_owned(),
+                    )));
+                }
+                Err(e) => {
+                    log::error!("printer service init failed: {}", e);
+                }
             }
         }
     }

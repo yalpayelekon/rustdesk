@@ -634,9 +634,13 @@ impl<T: InvokeUiSession> Remote<T> {
                     match rx_audio_data.try_recv() {
                         Ok((_instant, msg)) => match &msg.union {
                             Some(message::Union::AudioFrame(frame)) => {
-                                let mut msg = Message::new();
-                                msg.set_audio_frame(frame.clone());
-                                tx_audio.send(Data::Message(msg)).ok();
+                                if !crate::fork_policy::is_disabled_windows_capability(
+                                    keys::OPTION_ENABLE_AUDIO,
+                                ) {
+                                    let mut msg = Message::new();
+                                    msg.set_audio_frame(frame.clone());
+                                    tx_audio.send(Data::Message(msg)).ok();
+                                }
                             }
                             Some(message::Union::Misc(misc)) => {
                                 let mut msg = Message::new();
@@ -2267,7 +2271,11 @@ impl<T: InvokeUiSession> Remote<T> {
                 }
                 Some(message::Union::Misc(misc)) => match misc.union {
                     Some(misc::Union::AudioFormat(f)) => {
-                        self.audio_sender.send(MediaData::AudioFormat(f)).ok();
+                        if !crate::fork_policy::is_disabled_windows_capability(
+                            keys::OPTION_ENABLE_AUDIO,
+                        ) {
+                            self.audio_sender.send(MediaData::AudioFormat(f)).ok();
+                        }
                     }
                     Some(misc::Union::ChatMessage(c)) => {
                         self.handler.new_message(c.text);
@@ -2293,7 +2301,13 @@ impl<T: InvokeUiSession> Remote<T> {
                                 self.handler.set_permission("clipboard", p.enabled);
                             }
                             Ok(Permission::Audio) => {
-                                self.handler.set_permission("audio", p.enabled);
+                                self.handler.set_permission(
+                                    "audio",
+                                    p.enabled
+                                        && !crate::fork_policy::is_disabled_windows_capability(
+                                            keys::OPTION_ENABLE_AUDIO,
+                                        ),
+                                );
                             }
                             Ok(Permission::File) => {
                                 *self.handler.server_file_transfer_enabled.write().unwrap() =
@@ -2316,15 +2330,31 @@ impl<T: InvokeUiSession> Remote<T> {
                                 self.handler.set_permission("restart", p.enabled);
                             }
                             Ok(Permission::Recording) => {
-                                self.handler.lc.write().unwrap().record_permission = p.enabled;
+                                let enabled = p.enabled
+                                    && !crate::fork_policy::is_disabled_windows_capability(
+                                        keys::OPTION_ENABLE_RECORD_SESSION,
+                                    );
+                                self.handler.lc.write().unwrap().record_permission = enabled;
                                 self.update_record_state();
-                                self.handler.set_permission("recording", p.enabled);
+                                self.handler.set_permission("recording", enabled);
                             }
                             Ok(Permission::BlockInput) => {
-                                self.handler.set_permission("block_input", p.enabled);
+                                self.handler.set_permission(
+                                    "block_input",
+                                    p.enabled
+                                        && !crate::fork_policy::is_disabled_windows_capability(
+                                            keys::OPTION_ENABLE_BLOCK_INPUT,
+                                        ),
+                                );
                             }
                             Ok(Permission::PrivacyMode) => {
-                                self.handler.set_permission("privacy_mode", p.enabled);
+                                self.handler.set_permission(
+                                    "privacy_mode",
+                                    p.enabled
+                                        && !crate::fork_policy::is_disabled_windows_capability(
+                                            keys::OPTION_ENABLE_PRIVACY_MODE,
+                                        ),
+                                );
                             }
                             _ => {}
                         }
@@ -2480,7 +2510,11 @@ impl<T: InvokeUiSession> Remote<T> {
                     self.handler.handle_test_delay(t, peer).await;
                 }
                 Some(message::Union::AudioFrame(frame)) => {
-                    if !self.handler.lc.read().unwrap().disable_audio.v {
+                    if !self.handler.lc.read().unwrap().disable_audio.v
+                        && !crate::fork_policy::is_disabled_windows_capability(
+                            keys::OPTION_ENABLE_AUDIO,
+                        )
+                    {
                         self.audio_sender
                             .send(MediaData::AudioFrame(Box::new(frame)))
                             .ok();
@@ -2490,6 +2524,11 @@ impl<T: InvokeUiSession> Remote<T> {
                     Some(file_action::Union::Send(_s)) => match _s.file_type.enum_value() {
                         #[cfg(target_os = "windows")]
                         Ok(file_transfer_send_request::FileType::Printer) => {
+                            if crate::fork_policy::is_disabled_windows_capability(
+                                keys::OPTION_ENABLE_REMOTE_PRINTER,
+                            ) {
+                                continue;
+                            }
                             #[cfg(feature = "flutter")]
                             let action =
                                 LocalConfig::get_option(keys::OPTION_PRINTER_INCOMING_JOB_ACTION);
@@ -2539,6 +2578,11 @@ impl<T: InvokeUiSession> Remote<T> {
                 }
                 Some(message::Union::VoiceCallRequest(request)) => {
                     if request.is_connect {
+                        if crate::fork_policy::is_disabled_windows_capability(
+                            keys::OPTION_ENABLE_AUDIO,
+                        ) {
+                            continue;
+                        }
                         // TODO: maybe we will do a voice call from the peer in the future.
                     } else {
                         log::debug!("The remote has requested to close the voice call");
@@ -2549,6 +2593,11 @@ impl<T: InvokeUiSession> Remote<T> {
                     }
                 }
                 Some(message::Union::VoiceCallResponse(response)) => {
+                    if crate::fork_policy::is_disabled_windows_capability(
+                        keys::OPTION_ENABLE_AUDIO,
+                    ) {
+                        continue;
+                    }
                     let ts = std::mem::replace(&mut self.voice_call_request_timestamp, None);
                     if let Some(ts) = ts {
                         if response.req_timestamp != ts.get() {
@@ -2597,7 +2646,10 @@ impl<T: InvokeUiSession> Remote<T> {
 
         // Check features field for terminal support
         if let Some(features) = pi.features.as_ref() {
-            self.peer_info.support_terminal = features.terminal;
+            self.peer_info.support_terminal = features.terminal
+                && !crate::fork_policy::is_disabled_windows_capability(
+                    keys::OPTION_ENABLE_TERMINAL,
+                );
         }
 
         if let Ok(platform_additions) =
@@ -2619,6 +2671,9 @@ impl<T: InvokeUiSession> Remote<T> {
                 .map(|v| v.as_bool())
                 .flatten()
                 .unwrap_or(false);
+            if crate::fork_policy::is_disabled_windows_capability(keys::OPTION_ENABLE_CAMERA) {
+                self.peer_info.support_view_camera = false;
+            }
         }
     }
 

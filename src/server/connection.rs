@@ -810,6 +810,23 @@ impl Connection {
                         }
                         ipc::Data::SwitchPermission{name, enabled} => {
                             log::info!("Change permission {} -> {}", name, enabled);
+                            if crate::fork_policy::is_disabled_windows_permission(&name) {
+                                let permission = match name.as_str() {
+                                    "audio" => Some(Permission::Audio),
+                                    "recording" => Some(Permission::Recording),
+                                    "block_input" => Some(Permission::BlockInput),
+                                    "privacy_mode" => Some(Permission::PrivacyMode),
+                                    _ => None,
+                                };
+                                if let Some(permission) = permission {
+                                    conn.send_permission(permission, false).await;
+                                }
+                                conn.send_to_cm(ipc::Data::SwitchPermission {
+                                    name,
+                                    enabled: false,
+                                });
+                                continue;
+                            }
                             // Android broadcasts these to every connection; only remote sessions use them.
                             if (&name == "keyboard" || &name == "clipboard") && !conn.is_remote() {
                                 continue;
@@ -2056,7 +2073,12 @@ impl Connection {
 
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         {
-            platform_additions.insert("support_view_camera".into(), json!(true));
+            platform_additions.insert(
+                "support_view_camera".into(),
+                json!(!crate::fork_policy::is_disabled_windows_capability(
+                    keys::OPTION_ENABLE_CAMERA,
+                )),
+            );
         }
         #[cfg(target_os = "macos")]
         if camera::is_camera_supported() {
@@ -2129,7 +2151,10 @@ impl Connection {
         }
         // Terminal feature is supported on desktop only
         #[allow(unused_mut)]
-        let mut terminal = cfg!(not(any(target_os = "android", target_os = "ios")));
+        let mut terminal = cfg!(not(any(target_os = "android", target_os = "ios")))
+            && !crate::fork_policy::is_disabled_windows_capability(
+                keys::OPTION_ENABLE_TERMINAL,
+            );
         #[cfg(target_os = "windows")]
         {
             terminal = terminal && portable_pty::win::check_support().is_ok();
@@ -2137,7 +2162,9 @@ impl Connection {
         pi.username = username;
         pi.sas_enabled = sas_enabled;
         pi.features = Some(Features {
-            privacy_mode: privacy_mode::is_privacy_mode_supported(),
+            privacy_mode: !crate::fork_policy::is_disabled_windows_capability(
+                keys::OPTION_ENABLE_PRIVACY_MODE,
+            ) && privacy_mode::is_privacy_mode_supported(),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             terminal,
             ..Default::default()
@@ -2781,6 +2808,9 @@ impl Connection {
         control_permissions: &Option<ControlPermissions>,
     ) -> bool {
         use hbb_common::rendezvous_proto::control_permissions::Permission;
+        if crate::fork_policy::is_disabled_windows_capability(enable_prefix_option) {
+            return false;
+        }
         if let Some(control_permissions) = control_permissions {
             let permission = match enable_prefix_option {
                 keys::OPTION_ENABLE_KEYBOARD => Some(Permission::keyboard),
@@ -4160,7 +4190,7 @@ impl Connection {
                     _ => {}
                 },
                 Some(message::Union::AudioFrame(frame)) => {
-                    if !self.disable_audio {
+                    if self.audio_enabled() {
                         if let Some(sender) = &self.audio_sender {
                             allow_err!(sender.send(MediaData::AudioFrame(Box::new(frame))));
                         } else {
@@ -4171,7 +4201,7 @@ impl Connection {
                     }
                 }
                 Some(message::Union::VoiceCallRequest(request)) => {
-                    if request.is_connect {
+                    if request.is_connect && self.audio_enabled() {
                         self.voice_call_request_timestamp = Some(
                             NonZeroI64::new(request.req_timestamp)
                                 .unwrap_or(NonZeroI64::new(get_time()).unwrap()),
@@ -4958,6 +4988,7 @@ impl Connection {
 
     pub async fn handle_voice_call(&mut self, accepted: bool) {
         if let Some(ts) = self.voice_call_request_timestamp.take() {
+            let accepted = accepted && self.audio_enabled();
             let msg = new_voice_call_response(ts.get(), accepted);
             if accepted {
                 crate::audio_service::set_voice_call_input_device(
@@ -5152,7 +5183,7 @@ impl Connection {
             < hbb_common::get_version_number("1.2.4")
         {
             if let Ok(q) = o.privacy_mode.enum_value() {
-                if self.keyboard {
+                if self.keyboard && self.privacy_mode {
                     match q {
                         BoolOption::Yes => {
                             self.turn_on_privacy("".to_owned()).await;
