@@ -794,13 +794,40 @@ impl TransferJob {
                 };
                 let download_path = format!("{}.download", get_string(&path));
                 let digest_path = format!("{}.digest", get_string(&path));
-                std::fs::remove_file(digest_path).ok();
-                std::fs::rename(download_path, &path).ok();
-                filetime::set_file_mtime(
-                    &path,
-                    filetime::FileTime::from_unix_time(entry.modified_time as _, 0),
-                )
-                .ok();
+                match std::fs::rename(&download_path, &path) {
+                    Ok(()) => {
+                        if let Err(err) = std::fs::remove_file(&digest_path) {
+                            if err.kind() != std::io::ErrorKind::NotFound {
+                                log::warn!(
+                                    "Failed to remove digest file {} for job {}: {}",
+                                    digest_path,
+                                    self.id,
+                                    err
+                                );
+                            }
+                        }
+                        if let Err(err) = filetime::set_file_mtime(
+                            &path,
+                            filetime::FileTime::from_unix_time(entry.modified_time as _, 0),
+                        ) {
+                            log::warn!(
+                                "Failed to set mtime on {} for job {}: {}",
+                                path.display(),
+                                self.id,
+                                err
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        log::error!(
+                            "Failed to finalize transfer {} -> {} for job {}: {}",
+                            download_path,
+                            path.display(),
+                            self.id,
+                            err
+                        );
+                    }
+                }
             }
         }
     }

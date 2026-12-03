@@ -322,3 +322,44 @@ async fn download_refuses_linked_target_and_staging_files() {
             .is_symlink());
     }
 }
+
+#[test]
+fn non_download_finalize_preserves_staging_and_digest_on_rename_failure() {
+    let dir = DownloadDir::new();
+    let target = dir.0.join("file.txt");
+    let download = dir.0.join("file.txt.download");
+    let digest = dir.0.join("file.txt.digest");
+
+    // Make target a non-empty directory so rename onto it fails reliably on Windows and Unix.
+    std::fs::create_dir(&target).unwrap();
+    std::fs::write(target.join("blocker.txt"), b"keep").unwrap();
+    std::fs::write(&download, b"payload").unwrap();
+    std::fs::write(&digest, b"digest-meta").unwrap();
+
+    let mut job = dir.job();
+    job.download = None;
+    job.modify_time();
+
+    assert!(download.exists(), "staging file must remain when finalize rename fails");
+    assert!(digest.exists(), "digest file must remain when finalize rename fails");
+    assert_eq!(std::fs::read(&download).unwrap(), b"payload");
+}
+
+#[test]
+fn non_download_finalize_renames_and_cleans_digest_on_success() {
+    let dir = DownloadDir::new();
+    let target = dir.0.join("file.txt");
+    let download = dir.0.join("file.txt.download");
+    let digest = dir.0.join("file.txt.digest");
+
+    std::fs::write(&download, b"payload").unwrap();
+    std::fs::write(&digest, b"digest-meta").unwrap();
+
+    let mut job = dir.job();
+    job.download = None;
+    job.modify_time();
+
+    assert!(!download.exists(), "staging file should be renamed to target");
+    assert!(!digest.exists(), "digest file should be cleaned after rename succeeds");
+    assert_eq!(std::fs::read(&target).unwrap(), b"payload");
+}
