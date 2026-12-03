@@ -652,11 +652,15 @@ fn run(vs: VideoService) -> ResultType<()> {
     let mut video_qos = VIDEO_QOS.lock().unwrap();
     let mut spf = video_qos.spf();
     let mut quality = video_qos.ratio();
-    let record_incoming = config::option2bool(
+    let record_incoming = !crate::fork_policy::is_disabled_windows_capability(
+        base::config::keys::OPTION_ENABLE_RECORD_SESSION,
+    ) && config::option2bool(
         "allow-auto-record-incoming",
         &Config::get_option("allow-auto-record-incoming"),
     );
-    let client_record = video_qos.record();
+    let client_record = !crate::fork_policy::is_disabled_windows_capability(
+        base::config::keys::OPTION_ENABLE_RECORD_SESSION,
+    ) && video_qos.record();
     drop(video_qos);
     let (mut encoder, encoder_cfg, codec_format, use_i444, recorder) = match setup_encoder(
         &c,

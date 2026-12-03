@@ -125,6 +125,10 @@ pub fn install_me(_options: String, _path: String, _silent: bool, _debug: bool) 
 
 #[inline]
 pub fn update_me(_path: String) {
+    if crate::fork_policy::official_updates_disabled() {
+        log::info!("Official RustDesk updates are disabled in the Windows fork");
+        return;
+    }
     goto_install();
 }
 

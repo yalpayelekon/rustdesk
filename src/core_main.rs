@@ -256,6 +256,10 @@ pub fn core_main() -> Option<CoreMainAction> {
                 if let Err(err) = platform::schedule_current_verified_update_file_cleanup() {
                     log::warn!("Failed to schedule verified update file cleanup: {}", err);
                 }
+                if crate::fork_policy::official_updates_disabled() {
+                    log::info!("Official RustDesk updates are disabled in the Windows fork");
+                    return None;
+                }
                 if config::is_disable_installation() {
                     return None;
                 }

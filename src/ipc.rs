@@ -1102,14 +1102,20 @@ async fn handle(data: Data, stream: &mut Connection) {
             None => {
                 let mut v = Config::get_options();
                 remove_preserved_keys(&mut v);
+                crate::fork_policy::enforce_disabled_windows_options(&mut v);
                 allow_err!(stream.send(&Data::Options(Some(v))).await);
             }
-            Some(value) => {
+            Some(mut value) => {
                 let _chk = CheckIfRestart::new();
                 let _nat = CheckTestNatType::new();
-                if let Some(v) = value.get("privacy-mode-impl-key") {
-                    crate::privacy_mode::switch(v);
+                if !crate::fork_policy::is_disabled_windows_capability(
+                    keys::OPTION_ENABLE_PRIVACY_MODE,
+                ) {
+                    if let Some(v) = value.get("privacy-mode-impl-key") {
+                        crate::privacy_mode::switch(v);
+                    }
                 }
+                crate::fork_policy::strip_disabled_windows_capabilities(&mut value);
                 #[cfg(all(target_os = "linux", feature = "drm"))]
                 let drm_capture_was_on = crate::platform::linux::drm_capture_enabled();
                 if let Err(error) = crate::trusted_devices::config::update_options(value).await {

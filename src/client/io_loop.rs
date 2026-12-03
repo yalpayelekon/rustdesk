@@ -2527,7 +2527,7 @@ impl<T: InvokeUiSession> Remote<T> {
                             if crate::fork_policy::is_disabled_windows_capability(
                                 keys::OPTION_ENABLE_REMOTE_PRINTER,
                             ) {
-                                continue;
+                                return true;
                             }
                             #[cfg(feature = "flutter")]
                             let action =
@@ -2581,7 +2581,7 @@ impl<T: InvokeUiSession> Remote<T> {
                         if crate::fork_policy::is_disabled_windows_capability(
                             keys::OPTION_ENABLE_AUDIO,
                         ) {
-                            continue;
+                            return true;
                         }
                         // TODO: maybe we will do a voice call from the peer in the future.
                     } else {
@@ -2596,7 +2596,7 @@ impl<T: InvokeUiSession> Remote<T> {
                     if crate::fork_policy::is_disabled_windows_capability(
                         keys::OPTION_ENABLE_AUDIO,
                     ) {
-                        continue;
+                        return true;
                     }
                     let ts = std::mem::replace(&mut self.voice_call_request_timestamp, None);
                     if let Some(ts) = ts {
@@ -2979,7 +2979,9 @@ impl<T: InvokeUiSession> Remote<T> {
         );
         self.video_threads.insert(display, video_thread);
         if self.video_threads.len() == 1 {
-            let auto_record = LocalConfig::get_bool_option(keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING);
+            let auto_record = !crate::fork_policy::is_disabled_windows_capability(
+                keys::OPTION_ENABLE_RECORD_SESSION,
+            ) && LocalConfig::get_bool_option(keys::OPTION_ALLOW_AUTO_RECORD_OUTGOING);
             self.handler.lc.write().unwrap().record_state = auto_record;
             self.update_record_state();
         }
@@ -2987,7 +2989,9 @@ impl<T: InvokeUiSession> Remote<T> {
 
     fn update_record_state(&mut self) {
         // state
-        let permission = self.handler.lc.read().unwrap().record_permission;
+        let permission = !crate::fork_policy::is_disabled_windows_capability(
+            keys::OPTION_ENABLE_RECORD_SESSION,
+        ) && self.handler.lc.read().unwrap().record_permission;
         if !permission {
             self.handler.lc.write().unwrap().record_state = false;
         }

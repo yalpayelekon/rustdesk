@@ -2415,10 +2415,12 @@ impl Connection {
     fn on_remote_authorized(&self) {
         self.update_codec_on_login();
         #[cfg(any(target_os = "windows", target_os = "linux"))]
-        if config::option2bool(
-            "allow-remove-wallpaper",
-            &Config::get_option("allow-remove-wallpaper"),
-        ) {
+        if !crate::fork_policy::is_disabled_windows_capability(keys::OPTION_ALLOW_REMOVE_WALLPAPER)
+            && config::option2bool(
+                "allow-remove-wallpaper",
+                &Config::get_option("allow-remove-wallpaper"),
+            )
+        {
             // multi connections set once
             let mut wallpaper = WALLPAPER_REMOVER.lock().unwrap();
             if wallpaper.is_none() {
